@@ -520,6 +520,35 @@ internal static partial class Program
             Check(reloaded, 145, 9, 3);
         }
 
+        {
+            const long uid = 99_764;
+            Player dailyPlayer = CreateDrawCompatibilityPlayer(uid);
+            using LoopbackSessionHarness dailyHarness = new(CreateDrawCompatibilityCharacter(uid), dailyPlayer,
+                CreateDrawCompatibilityInventory(uid, []), "story-task-daily-missions");
+            dailyHarness.Session.stage = CreateLoginAccountCompatibilityStage(uid);
+            Check(BuildTaskData(dailyHarness.Session), 127, 0, 1);
+
+            TaskTable[] dailyTasks = TableReaderV2.Parse<TaskTable>()
+                .Where(task => task.Type == 2)
+                .Take(4)
+                .ToArray();
+            AssertEqual(4, dailyTasks.Length, "Daily task rows for story task 127");
+
+            dailyHarness.Session.player.MissionProgress.ClaimedTaskIds.AddRange(dailyTasks.Take(2).Select(task => task.Id));
+            (FightHeartbeatResponse halfHeartbeat, List<SyncTask> halfDelta) =
+                Dispatch<FightHeartbeatRequest, FightHeartbeatResponse>(dailyHarness, nameof(FightHeartbeatRequest), new());
+            AssertEqual(0, halfHeartbeat.Code, "Half daily mission snapshot response");
+            CheckDelta(halfDelta, 127, 2, 1);
+            Check(BuildTaskData(dailyHarness.Session), 127, 2, 1);
+
+            dailyHarness.Session.player.MissionProgress.ClaimedTaskIds.AddRange(dailyTasks.Skip(2).Select(task => task.Id));
+            (FightHeartbeatResponse doneHeartbeat, List<SyncTask> doneDelta) =
+                Dispatch<FightHeartbeatRequest, FightHeartbeatResponse>(dailyHarness, nameof(FightHeartbeatRequest), new());
+            AssertEqual(0, doneHeartbeat.Code, "Completed daily mission snapshot response");
+            CheckDelta(doneDelta, 127, 4, 3);
+            Check(BuildTaskData(dailyHarness.Session), 127, 4, 3);
+        }
+
         static void Check(IEnumerable<LoginTask> tasks, int id, int value, int state)
         {
             LoginTask task = RequiredStoryLoginTask(tasks, id);

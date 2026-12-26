@@ -167,7 +167,7 @@ namespace AscNet.GameServer.Handlers
             IReadOnlyDictionary<int, StoryTaskConditionTable> conditions = StoryConditionsById;
             return StoryTasksByPriority.Value
                 .Where(task => conditions.TryGetValue(task.Condition, out StoryTaskConditionTable? c)
-                    && c.Type is 12102 or 12201 or 13102 or 13207 or 17203)
+                    && c.Type is 12102 or 12201 or 13102 or 13207 or 17201 or 17203)
                 .ToArray();
         });
         private static readonly Lazy<TaskTable[]> MentorTasks = new(() =>
@@ -4114,6 +4114,21 @@ namespace AscNet.GameServer.Handlers
                 case 15222:
                 case 15219:
                     return HasPassedEveryStageParam(session, condition) ? 1 : 0;
+                case 17201:
+                {
+                    // Claimed missions of Task.Type Params[1] (Daily Missions are type 2).
+                    if (condition.Params.Count < 2)
+                        return 0;
+                    int taskType = condition.Params[1];
+                    if (taskType <= 0 || !TasksByType.TryGetValue(taskType, out IReadOnlyList<TaskTable>? typeTasks))
+                        return 0;
+                    HashSet<int> claimedTaskIds = session.GetClaimedTaskIds();
+                    int count = 0;
+                    for (int i = 0; i < typeTasks.Count; i++)
+                        if (claimedTaskIds.Contains(typeTasks[i].Id))
+                            count++;
+                    return count;
+                }
                 case 17203:
                 {
                     int count = 0;
